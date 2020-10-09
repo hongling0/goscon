@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io/ioutil"
+	"net/http"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -79,16 +83,42 @@ func reloadConfig() (err error) {
 	glog.Info("load config")
 
 	// try to load config from disk
-	if viper.ConfigFileUsed() == "" {
+	var configFile = viper.ConfigFileUsed()
+	if configFile == "" {
 		if glog.V(3) {
 			glog.Error("no config file used")
 		}
 		return ErrInvalidConfig
 	}
 
-	if err = viper.ReadInConfig(); err != nil {
-		glog.Errorf("read configuration failed: %s", err.Error())
-		return ErrInvalidConfig
+	if strings.HasPrefix(configFile, "http") {
+		client := &http.Client{}
+		var request *http.Request
+		request, err := http.NewRequest("GET", configFile, nil)
+		if err != nil {
+			glog.Errorf("http request failed: %s", err.Error())
+			return ErrInvalidConfig
+		}
+		response, err := client.Do(request)
+		defer response.Body.Close()
+		if err != nil {
+			glog.Errorf("http response failed: %s", err.Error())
+			return ErrInvalidConfig
+		}
+		body, err := ioutil.ReadAll(response.Body)
+		if err != nil {
+			glog.Errorf("http read response failed: %s", err.Error())
+			return ErrInvalidConfig
+		}
+		if err = viper.ReadConfig(bytes.NewBuffer(body)); err != nil {
+			glog.Errorf("read configuration failed: %s", err.Error())
+			return ErrInvalidConfig
+		}
+	} else {
+		if err = viper.ReadInConfig(); err != nil {
+			glog.Errorf("read configuration failed: %s", err.Error())
+			return ErrInvalidConfig
+		}
 	}
 
 	// print current config
