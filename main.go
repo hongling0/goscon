@@ -28,7 +28,7 @@ var _Version = "1.1.0"
 
 func testConfigFile(filename string) error {
 	viper.SetConfigFile(filename)
-	return viper.ReadInConfig()
+	return ReadConfig(filename)
 }
 
 func main() {

@@ -79,11 +79,7 @@ func marshalConfigFile() (s string) {
 	return
 }
 
-func reloadConfig() (err error) {
-	glog.Info("load config")
-
-	// try to load config from disk
-	var configFile = viper.ConfigFileUsed()
+func ReadConfig(configFile string)(err error) {
 	if configFile == "" {
 		if glog.V(3) {
 			glog.Error("no config file used")
@@ -120,6 +116,22 @@ func reloadConfig() (err error) {
 			return ErrInvalidConfig
 		}
 	}
+	return
+}
+
+func reloadConfig() (err error) {
+	glog.Info("load config")
+
+	// try to load config from disk
+	var configFile = viper.ConfigFileUsed()
+	if configFile == "" {
+		if glog.V(3) {
+			glog.Error("no config file used")
+		}
+		return ErrInvalidConfig
+	}
+
+	ReadConfig(configFile)
 
 	// print current config
 	glog.Info(marshalConfigFile())
