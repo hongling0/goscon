@@ -220,8 +220,7 @@ func (u *upstreams) GetHost(preferred string) *Host {
 	var h *Host
 	if preferred != "" {
 		h = u.GetPreferredHost(preferred)
-	}
-	if h == nil {
+	} else {
 		h = u.GetRandomHost()
 	}
 	return h
