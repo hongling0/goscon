@@ -110,6 +110,10 @@ func ReadConfig(configFile string)(err error) {
 			glog.Errorf("read configuration failed: %s", err.Error())
 			return ErrInvalidConfig
 		}
+		if response.StatusCode != 200 {
+			glog.Errorf("HTTP %d", response.StatusCode)
+			return ErrInvalidConfig
+		}
 	} else {
 		if err = viper.ReadInConfig(); err != nil {
 			glog.Errorf("read configuration failed: %s", err.Error())
@@ -131,7 +135,9 @@ func reloadConfig() (err error) {
 		return ErrInvalidConfig
 	}
 
-	ReadConfig(configFile)
+	if err = ReadConfig(configFile); err != nil {
+		return ErrInvalidConfig
+	}
 
 	// print current config
 	glog.Info(marshalConfigFile())
