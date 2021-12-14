@@ -1,9 +1,7 @@
 package scp
 
 import (
-	"bufio"
 	"crypto/rc4"
-	"encoding/binary"
 	"io"
 	"net"
 	"sync"
@@ -199,45 +197,8 @@ func (c *Conn) spawn(new *Conn) bool {
 	return true
 }
 
-func (c *Conn) writeRecord(msg handshakeMessage) error {
-	data := msg.marshal()
-	sz := uint16(len(data))
-
-	w := bufio.NewWriter(c.conn)
-	err := binary.Write(w, binary.BigEndian, sz)
-	if err != nil {
-		return err
-	}
-
-	if _, err := w.Write(data); err != nil {
-		return err
-	}
-
-	return w.Flush()
-}
-
-func (c *Conn) readRecord(msg handshakeMessage) error {
-	var sz uint16
-	if err := binary.Read(c.conn, binary.BigEndian, &sz); err != nil {
-		return err
-	}
-
-	buf := defaultBufferPool.Get(int(sz))
-	defer defaultBufferPool.Put(buf)
-
-	b := buf.Bytes()[:sz]
-	if _, err := io.ReadFull(c.conn, b); err != nil {
-		return err
-	}
-
-	if err := msg.unmarshal(b); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (c *Conn) clientReuseHandshake() error {
-	rq := &reuseConnReq{
+	rq := &ReuseConnReq{
 		id:         c.id,
 		handshakes: c.handshakes,
 		received:   uint32(c.in.GetBytesReceived()),
@@ -245,12 +206,12 @@ func (c *Conn) clientReuseHandshake() error {
 
 	// fill checksum
 	rq.setSum(c.secret)
-	if err := c.writeRecord(rq); err != nil {
+	if err := writeRecord(c.conn, rq); err != nil {
 		return err
 	}
 
 	var rp reuseConnResp
-	if err := c.readRecord(&rp); err != nil {
+	if err := readRecord(c.conn, &rp); err != nil {
 		return err
 	}
 
@@ -287,19 +248,19 @@ func (c *Conn) clientNewHandshake() error {
 	priKey := dh64.PrivateKey()
 	pubKey := dh64.PublicKey(priKey)
 
-	nq := &newConnReq{
+	nq := &NewConnReq{
 		id:           0,
 		key:          toLeu64(pubKey),
 		targetServer: c.config.TargetServer,
 		flag:         c.config.Flag,
 	}
 
-	if err := c.writeRecord(nq); err != nil {
+	if err := writeRecord(c.conn, nq); err != nil {
 		return err
 	}
 
 	var np newConnResp
-	if err := c.readRecord(&np); err != nil {
+	if err := readRecord(c.conn, &np); err != nil {
 		return err
 	}
 
@@ -319,13 +280,17 @@ func (c *Conn) clientHandshake() error {
 	return c.clientNewHandshake()
 }
 
-func (c *Conn) serverReuseHandshake(rq *reuseConnReq) error {
+func (c *Conn) ServerReuseHandshake(rq *ReuseConnReq) error {
+	c.connMutex.Lock()
+	defer c.connMutex.Unlock()
+	if c.handshaked {
+		return c.connErr
+	}
 	diff := 0
 	rp := &reuseConnResp{
 		received: 0,
 		code:     SCPStatusOK,
 	}
-
 OuterLoop:
 	for {
 		oldConn := c.config.ScpServer.QueryByID(rq.id)
@@ -361,7 +326,7 @@ OuterLoop:
 		break OuterLoop
 	}
 
-	if err := c.writeRecord(rp); err != nil {
+	if err := writeRecord(c.conn, rp); err != nil {
 		return err
 	}
 
@@ -384,10 +349,16 @@ OuterLoop:
 		}
 		c.resend = diff
 	}
+	c.handshaked = true
 	return nil
 }
 
-func (c *Conn) serverNewHandshake(nq *newConnReq) error {
+func (c *Conn) ServerNewHandshake(nq *NewConnReq) error {
+	c.connMutex.Lock()
+	defer c.connMutex.Unlock()
+	if c.handshaked {
+		return c.connErr
+	}
 	priKey := dh64.PrivateKey()
 	pubKey := dh64.PublicKey(priKey)
 
@@ -397,7 +368,7 @@ func (c *Conn) serverNewHandshake(nq *newConnReq) error {
 		key: toLeu64(pubKey),
 	}
 
-	if err := c.writeRecord(np); err != nil {
+	if err := writeRecord(c.conn, np); err != nil {
 		c.config.ScpServer.ReleaseID(id)
 		return err
 	}
@@ -409,20 +380,21 @@ func (c *Conn) serverNewHandshake(nq *newConnReq) error {
 	c.config.TargetServer = nq.targetServer
 	// set config flag
 	c.config.Flag = nq.flag
+	c.handshaked = true
 	return nil
 }
 
 func (c *Conn) serverHandshake() error {
 	var sq serverReq
-	if err := c.readRecord(&sq); err != nil {
+	if err := readRecord(c.conn, &sq); err != nil {
 		return err
 	}
 
 	switch q := sq.msg.(type) {
-	case *newConnReq:
-		return c.serverNewHandshake(q)
-	case *reuseConnReq:
-		return c.serverReuseHandshake(q)
+	case *NewConnReq:
+		return c.ServerNewHandshake(q)
+	case *ReuseConnReq:
+		return c.ServerReuseHandshake(q)
 	}
 	return nil
 }
@@ -445,6 +417,8 @@ func (c *Conn) Handshake() error {
 		return c.connErr
 	}
 
+	panic("Handshake")
+
 	var err error
 	if c.IsServerConn() {
 		err = c.serverHandshake()
@@ -453,7 +427,6 @@ func (c *Conn) Handshake() error {
 	}
 
 	c.setConnErr(err)
-	c.handshaked = true
 	return err
 }
 

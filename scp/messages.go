@@ -39,7 +39,7 @@ type handshakeMessage interface {
 	unmarshal([]byte) error
 }
 
-type newConnReq struct {
+type NewConnReq struct {
 	id           int
 	key          leu64
 	targetServer string
@@ -47,12 +47,30 @@ type newConnReq struct {
 	flag int
 }
 
-func (r *newConnReq) marshal() []byte {
+func readId(line string) (sid int, id int, err error) {
+	i := strings.IndexByte(line, '.')
+	if i > 0 {
+		if sid, err = strconv.Atoi(line[:i]); err != nil {
+			return
+		}
+		if id, err = strconv.Atoi(line[i+1:]); err != nil {
+			return
+		}
+	} else {
+		sid = 0
+		if id, err = strconv.Atoi(line); err != nil {
+			return
+		}
+	}
+	return sid, id, nil
+}
+
+func (r *NewConnReq) marshal() []byte {
 	s := fmt.Sprintf("%d\n%s\n%s\n%d", r.id, b64encodeLeu64(r.key), r.targetServer, r.flag)
 	return []byte(s)
 }
 
-func (r *newConnReq) unmarshal(s []byte) (err error) {
+func (r *NewConnReq) unmarshal(s []byte) (err error) {
 	lines := strings.Split(string(s), "\n")
 	if len(lines) < 2 {
 		err = ErrIllegalMsg
@@ -81,11 +99,12 @@ func (r *newConnReq) unmarshal(s []byte) (err error) {
 
 type newConnResp struct {
 	id  int
+	sid int
 	key leu64
 }
 
 func (r *newConnResp) marshal() []byte {
-	s := fmt.Sprintf("%d\n%s", r.id, b64encodeLeu64(r.key))
+	s := fmt.Sprintf("%d.%d\n%s", r.sid, r.id, b64encodeLeu64(r.key))
 	return []byte(s)
 }
 
@@ -96,7 +115,7 @@ func (r *newConnResp) unmarshal(s []byte) (err error) {
 		return
 	}
 
-	if r.id, err = strconv.Atoi(lines[0]); err != nil {
+	if r.sid, r.id, err = readId(lines[0]); err != nil {
 		return
 	}
 
@@ -106,36 +125,39 @@ func (r *newConnResp) unmarshal(s []byte) (err error) {
 	return
 }
 
-type reuseConnReq struct {
+type ReuseConnReq struct {
 	id         int
+	sid        int
 	handshakes int // reuse times
 	received   uint32
 	sum        leu64 // checksum
 }
 
-func (r *reuseConnReq) verifySum(secret leu64) bool {
-	s := fmt.Sprintf("%d\n%d\n%d\n", r.id, r.handshakes, r.received)
+func (r *ReuseConnReq) verifySum(secret leu64) bool {
+	// s := fmt.Sprintf("%d\n%d\n%d\n%d\n", r.id, r.sid, r.handshakes, r.received)
+	s := fmt.Sprintf("%d.%d\n%d\n%d\n", 0, r.id, r.handshakes, r.received)
 	sum := hmac(hash([]byte(s)), secret)
 	return bytes.Equal(r.sum[:], sum[:])
 }
-func (r *reuseConnReq) setSum(secret leu64) {
-	s := fmt.Sprintf("%d\n%d\n%d\n", r.id, r.handshakes, r.received)
+func (r *ReuseConnReq) setSum(secret leu64) {
+	// s := fmt.Sprintf("%d\n%d\n%d\n%d\n", r.id, r.sid, r.handshakes, r.received)
+	s := fmt.Sprintf("%d.%d\n%d\n%d\n", 0, r.id, r.handshakes, r.received)
 	r.sum = hmac(hash([]byte(s)), secret)
 }
 
-func (r *reuseConnReq) marshal() []byte {
-	s := fmt.Sprintf("%d\n%d\n%d\n%s", r.id, r.handshakes, r.received, b64encodeLeu64(r.sum))
+func (r *ReuseConnReq) marshal() []byte {
+	s := fmt.Sprintf("%d.%d\n%d\n%d\n%s", r.sid, r.id, r.handshakes, r.received, b64encodeLeu64(r.sum))
 	return []byte(s)
 }
 
-func (r *reuseConnReq) unmarshal(s []byte) (err error) {
+func (r *ReuseConnReq) unmarshal(s []byte) (err error) {
 	lines := strings.Split(string(s), "\n")
 	if len(lines) < 4 {
 		err = ErrIllegalMsg
 		return
 	}
 
-	if r.id, err = strconv.Atoi(lines[0]); err != nil {
+	if r.sid, r.id, err = readId(lines[0]); err != nil {
 		return
 	}
 
@@ -194,14 +216,14 @@ func (r *serverReq) marshal() []byte {
 }
 
 func (r *serverReq) unmarshal(s []byte) error {
-	if strings.HasPrefix(string(s), "0\n") {
-		var nq newConnReq
+	if s[0] == '0' && s[1] == '\n' {
+		var nq NewConnReq
 		if err := nq.unmarshal(s); err != nil {
 			return err
 		}
 		r.msg = &nq
 	} else {
-		var rq reuseConnReq
+		var rq ReuseConnReq
 		if err := rq.unmarshal(s); err != nil {
 			return err
 		}

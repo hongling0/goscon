@@ -32,7 +32,7 @@ func (l *TCPListener) Accept() (conn net.Conn, err error) {
 	}
 
 	if glog.V(1) {
-		glog.Infof("accept new tcp connection: addr=%s", c.RemoteAddr())
+		//glog.Infof("accept new tcp connection: addr=%s", c.RemoteAddr())
 	}
 
 	keepalive := configItemBool("tcp_option.keepalive")

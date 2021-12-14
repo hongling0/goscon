@@ -66,10 +66,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := startManager(viper.GetString("manager")); err != nil {
-		glog.Errorf("start manager failed: err=%s", err.Error())
-		os.Exit(1)
-	}
+	//if err := startManager(viper.GetString("manager")); err != nil {
+	//	glog.Errorf("start manager failed: err=%s", err.Error())
+	//	os.Exit(1)
+	//}
 
 	var wg sync.WaitGroup
 

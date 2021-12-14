@@ -24,7 +24,7 @@ var (
 )
 
 // ErrInvalidConfig .
-var ErrInvalidConfig = errors.New("Invalid Config")
+var ErrInvalidConfig = errors.New("invalid config")
 
 // init default configure
 func init() {
@@ -79,7 +79,7 @@ func marshalConfigFile() (s string) {
 	return
 }
 
-func ReadConfig(configFile string)(err error) {
+func ReadConfig(configFile string) (err error) {
 	if configFile == "" {
 		if glog.V(3) {
 			glog.Error("no config file used")
@@ -88,30 +88,27 @@ func ReadConfig(configFile string)(err error) {
 	}
 
 	if strings.HasPrefix(configFile, "http") {
-		client := &http.Client{}
-		var request *http.Request
-		request, err := http.NewRequest("GET", configFile, nil)
+		rsp, err := http.Get(configFile)
 		if err != nil {
 			glog.Errorf("http request failed: %s", err.Error())
 			return ErrInvalidConfig
 		}
-		response, err := client.Do(request)
-		defer response.Body.Close()
+		if rsp.StatusCode != 200 {
+			glog.Errorf("HTTP %d", rsp.StatusCode)
+			return ErrInvalidConfig
+		}
+		defer rsp.Body.Close()
 		if err != nil {
 			glog.Errorf("http response failed: %s", err.Error())
 			return ErrInvalidConfig
 		}
-		body, err := ioutil.ReadAll(response.Body)
+		body, err := ioutil.ReadAll(rsp.Body)
 		if err != nil {
 			glog.Errorf("http read response failed: %s", err.Error())
 			return ErrInvalidConfig
 		}
 		if err = viper.ReadConfig(bytes.NewBuffer(body)); err != nil {
 			glog.Errorf("read configuration failed: %s", err.Error())
-			return ErrInvalidConfig
-		}
-		if response.StatusCode != 200 {
-			glog.Errorf("HTTP %d", response.StatusCode)
 			return ErrInvalidConfig
 		}
 	} else {

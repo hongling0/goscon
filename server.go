@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net"
 	"sync"
 	"time"
@@ -30,12 +31,12 @@ func pump(id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
 	for {
 		nr, er := src.Read(buf)
 		if glog.V(2) {
-			glog.Infof("recv packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, src.RemoteAddr(), nr, er)
+			//glog.Infof("recv packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, src.RemoteAddr(), nr, er)
 		}
 		if nr > 0 {
 			nw, ew := dst.Write(buf[0:nr])
 			if glog.V(2) {
-				glog.Infof("send packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, dst.RemoteAddr(), nw, ew)
+				//glog.Infof("send packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, dst.RemoteAddr(), nw, ew)
 			}
 			if nw > 0 {
 				packets++
@@ -52,8 +53,8 @@ func pump(id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
 		}
 	}
 
-	if glog.V(1) {
-		glog.Infof("pair pump: id=%d, tag=%s, addr1=%s, addr2=%s, err=%v", id, tag, src.RemoteAddr(), dst.RemoteAddr(), err)
+	if err != nil {
+		glog.Infof("pair pump: id=%d, tag=%s, src=%s, dst=%s, err=%v", id, tag, src.RemoteAddr(), dst.RemoteAddr(), err)
 	}
 
 	src.Close()
@@ -64,21 +65,25 @@ func pump(id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
 	return err
 }
 
-func (p *connPair) Pump() {
-	glog.Infof("pair new: id=%d, client=%s->%s, server=%s->%s", p.RemoteConn.ID(), p.RemoteConn.RemoteAddr(),
-		p.RemoteConn.LocalAddr(), p.LocalConn.LocalAddr(), p.LocalConn.RemoteAddr())
+func doPump(key string, id int, l net.Conn, r net.Conn) {
+	glog.Infof("%s new: id=%d, client=%s->%s, server=%s->%s", key, id, r.RemoteAddr(),
+		r.LocalAddr(), l.LocalAddr(), l.RemoteAddr())
 	downloadCh := make(chan int)
 	uploadCh := make(chan int)
 
-	go pump(p.RemoteConn.ID(), "c2s", p.LocalConn, p.RemoteConn, downloadCh)
-	go pump(p.RemoteConn.ID(), "s2c", p.RemoteConn, p.LocalConn, uploadCh)
+	go pump(id, "c2s", l, r, downloadCh)
+	go pump(id, "s2c", r, l, uploadCh)
 
 	dlData := <-downloadCh
 	dlPackets := <-downloadCh
 	ulData := <-uploadCh
 	ulPackets := <-uploadCh
-	glog.Infof("pair remove: id=%d, client=%s, server=%s, c2s=%d/%d, s2c=%d/%d", p.RemoteConn.ID(),
-		p.RemoteConn.RemoteAddr(), p.LocalConn.LocalAddr(), dlData, dlPackets, ulData, ulPackets)
+	glog.Infof("%s remove: id=%d, client=%s, server=%s, c2s=%d/%d, s2c=%d/%d", key, id,
+		r.RemoteAddr(), l.LocalAddr(), dlData, dlPackets, ulData, ulPackets)
+}
+
+func (p *connPair) Pump() {
+	doPump("pair", p.RemoteConn.ID(), p.LocalConn, p.RemoteConn)
 }
 
 // SCPServer implements scp.SCPServer
@@ -137,7 +142,23 @@ func (ss *SCPServer) getConnPair(id int) *connPair {
 	return ss.connPairs[id]
 }
 
-func (ss *SCPServer) onReuseConn(scon *scp.Conn) bool {
+var errNoPair = errors.New("no pair")
+var errClosed = errors.New("closed")
+
+func (ss *SCPServer) SelfID() int {
+	return 1
+}
+
+func (ss *SCPServer) OnReuseConn(scon *scp.Conn, rq *scp.ReuseConnReq) error {
+	if err := scon.ServerReuseHandshake(rq); err != nil {
+		scon.Close()
+		connectionReuseFails.Inc()
+
+		glog.Errorf("pair reuse failed: id=0, new_client=%s, err=%s", scon.RemoteAddr(), err.Error())
+		return err
+	}
+	scp.ServerHandshakeFinish(scon)
+
 	id := scon.ID()
 	pair := ss.getConnPair(id)
 
@@ -148,7 +169,7 @@ func (ss *SCPServer) onReuseConn(scon *scp.Conn) bool {
 		connectionReuseFails.Inc()
 
 		glog.Errorf("pair reuse failed: id=%d, new_client=%s, err=no pair", id, scon.RemoteAddr())
-		return false
+		return errNoPair
 	}
 
 	oldClientAddr := pair.RemoteConn.RemoteAddr()
@@ -157,13 +178,13 @@ func (ss *SCPServer) onReuseConn(scon *scp.Conn) bool {
 		connectionReuseFails.Inc()
 
 		glog.Errorf("pair reuse failed: id=%d, old_client=%s, new_client=%s, err=closed", id, oldClientAddr, scon.RemoteAddr())
-		return false
+		return errClosed
 	}
 
 	glog.Infof("pair reuse: id=%d, old_client=%s, new_client=%s", id, oldClientAddr, scon.RemoteAddr())
 
 	connectionReuses.Inc()
-	return true
+	return nil
 }
 
 func newUpstreamConn(scon *scp.Conn) (conn net.Conn, err error) {
@@ -179,7 +200,14 @@ func newUpstreamConn(scon *scp.Conn) (conn net.Conn, err error) {
 	return
 }
 
-func (ss *SCPServer) onNewConn(scon *scp.Conn) bool {
+func (ss *SCPServer) OnNewConn(scon *scp.Conn, rq *scp.NewConnReq) error {
+	if err := scon.ServerNewHandshake(rq); err != nil {
+		scon.Close()
+		upstreamErrors.Inc()
+
+		glog.Errorf("pair ServerNewHandshake failed: new_client=%s err=%s", scon.RemoteAddr(), err.Error())
+		return err
+	}
 	id := scon.ID()
 	defer ss.ReleaseID(id)
 
@@ -196,12 +224,36 @@ func (ss *SCPServer) onNewConn(scon *scp.Conn) bool {
 		upstreamErrors.Inc()
 
 		glog.Errorf("upstream new conn failed: id=%d, client=%s, err=%s", id, scon.RemoteAddr(), err.Error())
-		return false
+		return err
 	}
+	scp.ServerHandshakeFinish(scon)
 
 	connPair.LocalConn = localConn
 	connPair.Pump()
-	return true
+	return nil
+}
+
+func (ss *SCPServer) OnRemoteConn(r net.Conn, id int, sid int, rq *scp.ReuseConnReq) error {
+	addr, err := net.ResolveTCPAddr("tcp", "127.0.0.1:1248")
+	if err != nil {
+		r.Close()
+		glog.Errorf("tran connect failed: id=%d, client=%s, err=%s", id, r.RemoteAddr(), err.Error())
+		return err
+	}
+	l, err := net.DialTCP("tcp", nil, addr)
+	if err != nil {
+		r.Close()
+		glog.Errorf("tran connect failed: id=%d, client=%s, err=%s", id, r.RemoteAddr(), err.Error())
+		return err
+	}
+	if err = scp.ServerReuseRemote(l, r, rq); err != nil {
+		r.Close()
+		glog.Errorf("tran reuse failed: id=%d, client=%s, err=%s", id, r.RemoteAddr(), err.Error())
+		return err
+	}
+	scp.ServerHandshakeFinish(r)
+	doPump("tran", id, l, r)
+	return nil
 }
 
 func (ss *SCPServer) handleConn(conn net.Conn) {
@@ -214,22 +266,11 @@ func (ss *SCPServer) handleConn(conn net.Conn) {
 			glog.Errorf("stacks: %s", stacks(false))
 		}
 	}()
-
-	scon := scp.Server(conn, &scp.Config{ScpServer: ss})
-
-	err := scon.Handshake()
-
-	if err != nil {
-		glog.Errorf("scp handshake faield: client=%s, err=%s", conn.RemoteAddr().String(), err.Error())
-		scon.Close()
+	// addr := conn.RemoteAddr().String()
+	if err := scp.ServerHandshake(ss, conn); err != nil {
+		// glog.Errorf("scp handshake faield: client=%s, err=%s", addr, err.Error())
 		metricOnHandshakeError(err)
 		return
-	}
-
-	if scon.IsReused() {
-		ss.onReuseConn(scon)
-	} else {
-		ss.onNewConn(scon)
 	}
 }
 

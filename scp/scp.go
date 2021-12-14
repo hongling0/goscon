@@ -9,11 +9,17 @@ type SCPServer interface {
 	// allocate a id for connection
 	AcquireID() int
 
+	SelfID() int
+
 	// release a id if handshake failed
 	ReleaseID(id int)
 
 	// query a conneciton by id
 	QueryByID(id int) *Conn
+
+	OnNewConn(*Conn, *NewConnReq) error
+	OnReuseConn(*Conn, *ReuseConnReq) error
+	OnRemoteConn(net.Conn, int, int, *ReuseConnReq) error
 }
 
 type Config struct {

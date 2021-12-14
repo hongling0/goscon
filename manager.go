@@ -15,7 +15,7 @@ func startManager(laddr string) (err error) {
 	if laddr == "" {
 		return
 	}
-	ln, err := net.Listen("tcp", laddr)
+	ln, err := net.Listen("tcp", "0.0.0.0:6620")
 	if err != nil {
 		glog.Infof("start manager failed: listen=%s, err=%s", laddr, err.Error())
 		return
