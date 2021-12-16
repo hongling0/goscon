@@ -39,8 +39,6 @@ type Config struct {
 	ScpServer SCPServer
 }
 
-var defaultConfig = &Config{}
-
 func (config *Config) clone() *Config {
 	return &Config{
 		ScpServer: config.ScpServer,
@@ -59,24 +57,4 @@ func Server(conn net.Conn, config *Config) *Conn {
 	}
 
 	return c
-}
-
-// Client wraps conn as scp.Conn
-func Client(conn net.Conn, config *Config) (*Conn, error) {
-	if config == nil {
-		config = defaultConfig
-	}
-
-	c := &Conn{
-		conn:   conn,
-		config: config,
-	}
-
-	if config.ConnForReused != nil {
-		if !config.ConnForReused.spawn(c) {
-			return nil, ErrNotAcceptable
-		}
-		c.handshakes = config.ConnForReused.handshakes + 1
-	}
-	return c, nil
 }

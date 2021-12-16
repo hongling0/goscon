@@ -1,14 +1,12 @@
 package main
 
 import (
-	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/xjdrew/glog"
-	"github.com/xtaci/kcp-go"
 )
 
 func startManager(laddr string) (err error) {
@@ -34,12 +32,6 @@ func startManager(laddr string) (err error) {
 		} else {
 			io.WriteString(w, "failed: "+err.Error())
 		}
-	})
-
-	http.HandleFunc("/kcp/snmp", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Add("Content-Type", "application/json")
-		enc := json.NewEncoder(w)
-		enc.Encode(kcp.DefaultSnmp.Copy())
 	})
 
 	http.Handle("/metrics", promhttp.Handler())

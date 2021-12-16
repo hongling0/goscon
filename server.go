@@ -23,7 +23,7 @@ type connPair struct {
 	RemoteConn *SCPConn // client <-> scp server
 }
 
-func pump(id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
+func pump(key string, id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
 	var err error
 	var written, packets int
 	buf := copyPool.Get().([]byte)
@@ -32,12 +32,12 @@ func pump(id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
 	for {
 		nr, er := src.Read(buf)
 		if glog.V(2) {
-			//glog.Infof("recv packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, src.RemoteAddr(), nr, er)
+			glog.Infof("recv packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, src.RemoteAddr(), nr, er)
 		}
 		if nr > 0 {
 			nw, ew := dst.Write(buf[0:nr])
 			if glog.V(2) {
-				//glog.Infof("send packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, dst.RemoteAddr(), nw, ew)
+				glog.Infof("send packet: id=%d, tag=%s, addr=%s, sz=%d, err=%v", id, tag, dst.RemoteAddr(), nw, ew)
 			}
 			if nw > 0 {
 				packets++
@@ -55,7 +55,7 @@ func pump(id int, tag string, dst net.Conn, src net.Conn, ch chan<- int) error {
 	}
 
 	if err != nil {
-		glog.Infof("pair pump: id=%d, tag=%s, src=%s, dst=%s, err=%v", id, tag, src.RemoteAddr(), dst.RemoteAddr(), err)
+		glog.Infof("%s pump: id=%d, tag=%s, src=%s, dst=%s, err=%v", key, id, tag, src.RemoteAddr(), dst.RemoteAddr(), err)
 	}
 
 	src.Close()
@@ -72,8 +72,8 @@ func doPump(key string, id int, l net.Conn, r net.Conn) {
 	downloadCh := make(chan int)
 	uploadCh := make(chan int)
 
-	go pump(id, "c2s", l, r, downloadCh)
-	go pump(id, "s2c", r, l, uploadCh)
+	go pump(key, id, "c2s", l, r, downloadCh)
+	go pump(key, id, "s2c", r, l, uploadCh)
 
 	dlData := <-downloadCh
 	dlPackets := <-downloadCh
@@ -188,17 +188,8 @@ func (ss *SCPServer) OnReuseConn(scon *scp.Conn, rq *scp.ReuseConnReq) error {
 	return nil
 }
 
-func newUpstreamConn(scon *scp.Conn) (conn net.Conn, err error) {
-	localconn, err := upstream.NewConn(scon)
-	if err != nil {
-		return
-	}
-	if scon, ok := localconn.(*scp.Conn); ok {
-		conn = NewLocalSCPConn(scon)
-	} else {
-		conn = localconn
-	}
-	return
+func newUpstreamConn(scon *scp.Conn) (net.Conn, error) {
+	return upstream.NewConn(scon)
 }
 
 func (ss *SCPServer) OnNewConn(scon *scp.Conn, rq *scp.NewConnReq) error {

@@ -139,11 +139,12 @@ func (r *ReuseConnReq) verifySum(secret leu64) bool {
 	sum := hmac(hash([]byte(s)), secret)
 	return bytes.Equal(r.sum[:], sum[:])
 }
-func (r *ReuseConnReq) setSum(secret leu64) {
-	// s := fmt.Sprintf("%d\n%d\n%d\n%d\n", r.id, r.sid, r.handshakes, r.received)
-	s := fmt.Sprintf("%d.%d\n%d\n%d\n", r.sid, r.id, r.handshakes, r.received)
-	r.sum = hmac(hash([]byte(s)), secret)
-}
+
+//func (r *ReuseConnReq) setSum(secret leu64) {
+//	// s := fmt.Sprintf("%d\n%d\n%d\n%d\n", r.id, r.sid, r.handshakes, r.received)
+//	s := fmt.Sprintf("%d.%d\n%d\n%d\n", r.sid, r.id, r.handshakes, r.received)
+//	r.sum = hmac(hash([]byte(s)), secret)
+//}
 
 func (r *ReuseConnReq) marshal() []byte {
 	s := fmt.Sprintf("%d.%d\n%d\n%d\n%s", r.sid, r.id, r.handshakes, r.received, b64encodeLeu64(r.sum))

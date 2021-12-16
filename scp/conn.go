@@ -197,89 +197,6 @@ func (c *Conn) spawn(new *Conn) bool {
 	return true
 }
 
-func (c *Conn) clientReuseHandshake() error {
-	rq := &ReuseConnReq{
-		id:         c.id,
-		handshakes: c.handshakes,
-		received:   uint32(c.in.GetBytesReceived()),
-	}
-
-	// fill checksum
-	rq.setSum(c.secret)
-	if err := writeRecord(c.conn, rq); err != nil {
-		return err
-	}
-
-	var rp reuseConnResp
-	if err := readRecord(c.conn, &rp); err != nil {
-		return err
-	}
-
-	if err := newError(rp.code); err != nil {
-		return err
-	}
-
-	diff := c.out.GetBytesSent() - int(rp.received)
-	if diff < 0 || diff > c.reuseBuffer.Len() {
-		// TODO: warning
-		return ErrNotAcceptable
-	}
-
-	if diff > 0 {
-		lastBytes, err := c.reuseBuffer.ReadLastBytes(diff)
-		if err != nil {
-			return err
-		}
-
-		if _, err = c.conn.Write(lastBytes); err != nil {
-			return err
-		}
-
-		if glog.V(1) {
-			glog.Infof("client retrans packets: addr=%s sz=%d", c.conn.LocalAddr(), diff)
-		}
-		c.resend = diff
-	}
-
-	return nil
-}
-
-func (c *Conn) clientNewHandshake() error {
-	priKey := dh64.PrivateKey()
-	pubKey := dh64.PublicKey(priKey)
-
-	nq := &NewConnReq{
-		id:           0,
-		key:          toLeu64(pubKey),
-		targetServer: c.config.TargetServer,
-		flag:         c.config.Flag,
-	}
-
-	if err := writeRecord(c.conn, nq); err != nil {
-		return err
-	}
-
-	var np newConnResp
-	if err := readRecord(c.conn, &np); err != nil {
-		return err
-	}
-
-	if np.id == 0 {
-		panic("np.id == 0")
-	}
-
-	secret := dh64.Secret(priKey, np.key.Uint64())
-	c.initNewConn(np.id, toLeu64(secret))
-	return nil
-}
-
-func (c *Conn) clientHandshake() error {
-	if c.id != 0 {
-		return c.clientReuseHandshake()
-	}
-	return c.clientNewHandshake()
-}
-
 func (c *Conn) ServerReuseHandshake(rq *ReuseConnReq) error {
 	c.connMutex.Lock()
 	defer c.connMutex.Unlock()
@@ -385,57 +302,20 @@ func (c *Conn) ServerNewHandshake(nq *NewConnReq) error {
 	return nil
 }
 
-func (c *Conn) serverHandshake() error {
-	var sq serverReq
-	if err := readRecord(c.conn, &sq); err != nil {
-		return err
-	}
-
-	switch q := sq.msg.(type) {
-	case *NewConnReq:
-		return c.ServerNewHandshake(q)
-	case *ReuseConnReq:
-		return c.ServerReuseHandshake(q)
-	}
-	return nil
-}
-
 func (c *Conn) setConnErr(err error) {
 	if c.connErr == nil {
 		c.connErr = err
 	}
 }
 
-// Handshake .
-func (c *Conn) Handshake() error {
-	if HandshakeTimeout > 0 {
-		c.SetDeadline(time.Now().Add(HandshakeTimeout))
-		defer c.SetDeadline(zeroTime)
-	}
-	c.connMutex.Lock()
-	defer c.connMutex.Unlock()
-	if c.handshaked {
-		return c.connErr
-	}
-
-	panic("Handshake")
-
-	var err error
-	if c.IsServerConn() {
-		err = c.serverHandshake()
-	} else {
-		err = c.clientHandshake()
-	}
-
-	c.setConnErr(err)
-	return err
-}
-
 // Write writes data to the connection and cache in reuseBuffer
 // even failed to write to the connection, the data should still be cached
 func (c *Conn) Write(b []byte) (int, error) {
-	if err := c.Handshake(); err != nil {
-		return 0, err
+	// if err := c.Handshake(); err != nil {
+	// 	return 0, err
+	// }
+	if !c.handshaked {
+		panic("no Handshake")
 	}
 	return c.out.Write(b)
 }
@@ -443,8 +323,11 @@ func (c *Conn) Write(b []byte) (int, error) {
 // Read can be made to time out and return a net.Error with Timeout() == true
 // after a fixed time limit; see SetDeadline and SetReadDeadline.
 func (c *Conn) Read(b []byte) (int, error) {
-	if err := c.Handshake(); err != nil {
-		return 0, err
+	// if err := c.Handshake(); err != nil {
+	// 	return 0, err
+	// }
+	if !c.handshaked {
+		panic("no Handshake")
 	}
 
 	if len(b) == 0 {
