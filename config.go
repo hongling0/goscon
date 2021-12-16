@@ -146,6 +146,13 @@ func reloadConfig() (err error) {
 	}
 	configMu.Unlock()
 
+	var sid int
+	if err = viper.UnmarshalKey("sid", &sid); err != nil {
+		glog.Errorf("unmarshal option failed: %s", err.Error())
+		return err
+	}
+	upstream.SetSelfID(sid)
+
 	var option upstream.Option
 	if err = viper.UnmarshalKey("upstream_option", &option); err != nil {
 		glog.Errorf("unmarshal option failed: %s", err.Error())
@@ -168,6 +175,16 @@ func reloadConfig() (err error) {
 
 	if err = upstream.UpdateHosts(&option, hosts); err != nil {
 		glog.Errorf("upstream update hosts failed: %s", err.Error())
+		return err
+	}
+
+	if err = viper.UnmarshalKey("proxies", &hosts); err != nil {
+		glog.Errorf("unmarshal proxies failed: %s", err.Error())
+		return err
+	}
+
+	if err = upstream.UpdateProxyHosts(&option, hosts); err != nil {
+		glog.Errorf("upstream update proxies failed: %s", err.Error())
 		return err
 	}
 

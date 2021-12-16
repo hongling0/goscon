@@ -135,13 +135,13 @@ type ReuseConnReq struct {
 
 func (r *ReuseConnReq) verifySum(secret leu64) bool {
 	// s := fmt.Sprintf("%d\n%d\n%d\n%d\n", r.id, r.sid, r.handshakes, r.received)
-	s := fmt.Sprintf("%d.%d\n%d\n%d\n", 0, r.id, r.handshakes, r.received)
+	s := fmt.Sprintf("%d.%d\n%d\n%d\n", r.sid, r.id, r.handshakes, r.received)
 	sum := hmac(hash([]byte(s)), secret)
 	return bytes.Equal(r.sum[:], sum[:])
 }
 func (r *ReuseConnReq) setSum(secret leu64) {
 	// s := fmt.Sprintf("%d\n%d\n%d\n%d\n", r.id, r.sid, r.handshakes, r.received)
-	s := fmt.Sprintf("%d.%d\n%d\n%d\n", 0, r.id, r.handshakes, r.received)
+	s := fmt.Sprintf("%d.%d\n%d\n%d\n", r.sid, r.id, r.handshakes, r.received)
 	r.sum = hmac(hash([]byte(s)), secret)
 }
 

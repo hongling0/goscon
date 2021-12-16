@@ -66,10 +66,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	//if err := startManager(viper.GetString("manager")); err != nil {
-	//	glog.Errorf("start manager failed: err=%s", err.Error())
-	//	os.Exit(1)
-	//}
+	if err := startManager(viper.GetString("manager")); err != nil {
+		glog.Errorf("start manager failed: err=%s", err.Error())
+		os.Exit(1)
+	}
 
 	var wg sync.WaitGroup
 
@@ -92,29 +92,6 @@ func main() {
 		}(l)
 	}
 
-	kcpListen := viper.GetString("kcp")
-	if kcpListen != "" {
-		reuseport := viper.GetInt("kcp_option.reuseport")
-		if reuseport <= 0 {
-			reuseport = 1
-		}
-		for i := 0; i < reuseport; i++ {
-			l, err := NewKCPListener(kcpListen)
-			if err != nil {
-				glog.Errorf("kcp listen failed: addr=%s, err=%s", kcpListen, err.Error())
-				os.Exit(1)
-			}
-			glog.Infof("kcp listen start: addr=%s", kcpListen)
-
-			wg.Add(1)
-			go func(l net.Listener) {
-				defer l.Close()
-				defer wg.Done()
-				err := defaultServer.Serve(l)
-				glog.Errorf("kcp listen stop: addr=%s, err=%s", tcpListen, err.Error())
-			}(l)
-		}
-	}
 	wg.Wait()
 	glog.Flush()
 }

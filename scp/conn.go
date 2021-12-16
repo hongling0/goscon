@@ -365,6 +365,7 @@ func (c *Conn) ServerNewHandshake(nq *NewConnReq) error {
 	id := c.config.ScpServer.AcquireID()
 	np := &newConnResp{
 		id:  id,
+		sid: c.config.ScpServer.SelfID(),
 		key: toLeu64(pubKey),
 	}
 

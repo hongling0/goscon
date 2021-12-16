@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -99,6 +100,10 @@ var defaultServer = &SCPServer{
 	connPairs:   make(map[int]*connPair),
 }
 
+func (ss *SCPServer) SelfID() int {
+	return upstream.SelfID()
+}
+
 // AcquireID implments scp.SCPServer interface
 func (ss *SCPServer) AcquireID() int {
 	return ss.idAllocator.AcquireID()
@@ -144,10 +149,6 @@ func (ss *SCPServer) getConnPair(id int) *connPair {
 
 var errNoPair = errors.New("no pair")
 var errClosed = errors.New("closed")
-
-func (ss *SCPServer) SelfID() int {
-	return 1
-}
 
 func (ss *SCPServer) OnReuseConn(scon *scp.Conn, rq *scp.ReuseConnReq) error {
 	if err := scon.ServerReuseHandshake(rq); err != nil {
@@ -233,15 +234,9 @@ func (ss *SCPServer) OnNewConn(scon *scp.Conn, rq *scp.NewConnReq) error {
 	return nil
 }
 
-func (ss *SCPServer) OnRemoteConn(r net.Conn, id int, sid int, rq *scp.ReuseConnReq) error {
-	addr, err := net.ResolveTCPAddr("tcp", "127.0.0.1:1248")
-	if err != nil {
-		r.Close()
-		glog.Errorf("tran connect failed: id=%d, client=%s, err=%s", id, r.RemoteAddr(), err.Error())
-		return err
-	}
-	l, err := net.DialTCP("tcp", nil, addr)
-	if err != nil {
+func (ss *SCPServer) OnRemoteConn(r net.Conn, id int, sid int, rq *scp.ReuseConnReq) (err error) {
+	var l net.Conn
+	if l, err = upstream.NewProxyConn(fmt.Sprintf("proxy_%d", sid)); err != nil {
 		r.Close()
 		glog.Errorf("tran connect failed: id=%d, client=%s, err=%s", id, r.RemoteAddr(), err.Error())
 		return err

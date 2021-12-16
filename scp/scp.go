@@ -6,10 +6,9 @@ import (
 )
 
 type SCPServer interface {
+	SelfID() int
 	// allocate a id for connection
 	AcquireID() int
-
-	SelfID() int
 
 	// release a id if handshake failed
 	ReleaseID(id int)

@@ -84,12 +84,12 @@ func ServerHandshake(ss SCPServer, c net.Conn) error {
 		scon := Server(c, &Config{ScpServer: ss})
 		return ss.OnNewConn(scon, q)
 	case *ReuseConnReq:
-		if q.sid == 0 || q.sid == ss.SelfID() {
+		var sid = ss.SelfID()
+		if q.sid == 0 || q.sid == sid {
 			scon := Server(c, &Config{ScpServer: ss})
 			return ss.OnReuseConn(scon, q)
 		} else {
-			q.sid = ss.SelfID()
-			return ss.OnRemoteConn(c, q.id, 1, q)
+			return ss.OnRemoteConn(c, q.id, q.sid, q)
 		}
 	}
 	return nil
