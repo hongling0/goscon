@@ -36,6 +36,10 @@ func startManager(laddr string) (err error) {
 
 	http.Handle("/metrics", promhttp.Handler())
 
+	http.HandleFunc("/healthcheck", func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, "ok")
+	})
+
 	go func() {
 		defer ln.Close()
 		err := http.Serve(ln, nil)
