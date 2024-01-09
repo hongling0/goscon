@@ -115,9 +115,9 @@ func lookupTCPAddrs(hostport string) ([]*net.TCPAddr, error) {
 // UpdateHosts .
 func (u *upstreams) UpdateHosts(option *Option, hosts []Host) error {
 	sz := len(hosts)
-	if option.Resolv == nil && sz == 0 {
-		return ErrNoHost
-	}
+	//if option.Resolv == nil && sz == 0 {
+	//	return ErrNoHost
+	//}
 	allHosts := new(hostGroup)
 	allHosts.hosts = make([]*Host, 0, sz)
 	allHosts.weight = 0
