@@ -7,3 +7,4 @@ goscon
 client
 goscon.*.log.*
 goscon.INFO
+/vendor

@@ -36,7 +36,7 @@ client <--> goscon <---> server
 go build -mod=vendor
 
 # enable sproto hook & debug
-# go build -tags sproto,debug -mod=vendor
+# go build -tags sproto -mod=vendor
 
 ```
 

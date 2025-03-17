@@ -4,11 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"sync"
-	"time"
 
 	"github.com/ejoy/goscon/scp"
 	"github.com/ejoy/goscon/upstream"
+	"github.com/gorilla/websocket"
 	"github.com/xjdrew/glog"
 )
 
@@ -227,7 +228,11 @@ func (ss *SCPServer) OnNewConn(scon *scp.Conn, rq *scp.NewConnReq) error {
 
 func (ss *SCPServer) OnRemoteConn(r net.Conn, id int, sid int, rq *scp.ReuseConnReq) (err error) {
 	var l net.Conn
-	if l, err = upstream.NewProxyConn(fmt.Sprintf("proxy_%d", sid)); err != nil {
+	header := http.Header{}
+	header.Set("X-Real-IP", r.RemoteAddr().String())
+	header.Add("X-Forwarded-For", r.RemoteAddr().String())
+
+	if l, err = upstream.NewProxyWcConn(fmt.Sprintf("proxy_%d", sid), header); err != nil {
 		r.Close()
 		glog.Errorf("tran connect failed: id=%d, client=%s, err=%s", id, r.RemoteAddr(), err.Error())
 		return err
@@ -260,38 +265,23 @@ func (ss *SCPServer) handleConn(conn net.Conn) {
 	}
 }
 
-// Serve accepts incoming connections on the Listener l
-func (ss *SCPServer) Serve(l net.Listener) error {
-	addr := l.Addr().String()
-	glog.Infof("serve: addr=%s", addr)
+var upgrader = websocket.Upgrader{}
 
-	var tempDelay time.Duration // how long to sleep on accept failure
-	for {
-		conn, err := l.Accept()
-		if err != nil {
-			connectionAcceptFails.Inc()
-
-			if opErr, ok := err.(*net.OpError); ok && opErr.Temporary() {
-				if tempDelay == 0 {
-					tempDelay = 5 * time.Millisecond
-				} else {
-					tempDelay *= 2
-				}
-				if max := 1 * time.Second; tempDelay > max {
-					tempDelay = max
-				}
-				glog.Errorf("accept connection failed: addr=%s, err=%s, will retry in %v seconds", addr, err, tempDelay)
-				time.Sleep(tempDelay)
-				continue
-			}
-			glog.Errorf("accept failed: addr=%s, err=%s", addr, err.Error())
-			return err
-		}
-		tempDelay = 0
-		if glog.V(1) {
-			glog.Infof("accept new connection: client=%s", conn.RemoteAddr())
-		}
-
-		go ss.handleConn(conn)
+func (ss *SCPServer) websocket_starter(w http.ResponseWriter, r *http.Request) {
+	c, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		glog.Errorf("upgrade:", err)
+		return
 	}
+	defer c.Close()
+
+	conn := scp.NewWsConn(c, r.Header)
+	ss.handleConn(conn)
+}
+
+func (ss *SCPServer) Serve(l net.Listener) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", ss.websocket_starter)
+	err := http.Serve(l, mux)
+	return err
 }

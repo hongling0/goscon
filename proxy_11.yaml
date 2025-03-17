@@ -1,0 +1,24 @@
+sid: 1
+type: proxy
+name: proxy_30
+machine: 192.168.6.30
+manager: '0.0.0.0:6620'
+tcp: '0.0.0.0:1248'
+scp:
+  handshake_timeout: 30
+  reuse_time: 30
+  reuse_buffer: 65536
+tcp_option:
+  read_timeout: 0
+  keepalive: true
+  keepalive_interval: 60
+upstream_option:
+  net: tcp
+hosts:
+  - name: pro.game_1001
+    addr: '192.168.6.69:10013'
+    weight: 100
+proxies:
+  - name: proxy_30
+    addr: '192.168.6.30:1248'
+    weight: 100
