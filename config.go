@@ -34,11 +34,14 @@ func init() {
 	viper.SetDefault("scp.handshake_timeout", 30) // scp handshake_timeout: 30s, scp握手超时时间
 	viper.SetDefault("scp.reuse_time", 30)        // scp reuse_time: 30s, 客户端断开后，等待重用的时间
 	viper.SetDefault("scp.reuse_buffer", 65536)   // scp reuse_buffer: 64kb, 等待重连期间，缓存发送给客户端的数据；合理值为reuse_time*流量速度
+	viper.SetDefault("scp.rc4", false)   // scp reuse_buffer: 64kb, 等待重连期间，缓存发送给客户端的数据；合理值为reuse_time*流量速度
 
 	viper.SetDefault("tcp_option.read_timeout", 0)        // tcp read_timeout: 0, never timeout
 	viper.SetDefault("tcp_option.keepalive", true)        // tcp keepalive: true
 	viper.SetDefault("tcp_option.keepalive_interval", 60) // tcp keepalive_interval: 60s
 	viper.SetDefault("upstream_option.net", "tcp")        // upstream net: tcp,  默认使用 tcp 连接后端服务器，可以指定使用 scp 协议保证连接自动重连。
+
+	viper.SetDefault("ws.xff", true)        // ws xff: true,  尝试从X-Forwarded-For获取远端地址。
 
 	configCache = make(map[string]interface{})
 }
