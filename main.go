@@ -78,17 +78,35 @@ func main() {
 	if tcpListen != "" {
 		l, err := NewTCPListener(tcpListen)
 		if err != nil {
-			glog.Errorf("tcp listen failed: addr=%s, err=%s", tcpListen, err.Error())
+			glog.Errorf("start tcp failed: listen=%s, err=%s", tcpListen, err.Error())
 			os.Exit(1)
 		}
-		glog.Infof("tcp listen start: addr=%s", tcpListen)
+		glog.Infof("start tcp listen=%s", tcpListen)
 
 		wg.Add(1)
 		go func(l net.Listener) {
 			defer l.Close()
 			defer wg.Done()
 			err := defaultServer.Serve(l)
-			glog.Errorf("tcp listen stop: addr=%s, err=%s", tcpListen, err.Error())
+			glog.Errorf("stop tcp listen=%s, err=%s", tcpListen, err.Error())
+		}(l)
+	}
+
+	wsListen := viper.GetString("ws")
+	if wsListen != "" {
+		l, err := NewTCPListener(wsListen)
+		if err != nil {
+			glog.Errorf("start ws failed: listen=%s, err=%s", wsListen, err.Error())
+			os.Exit(1)
+		}
+		glog.Infof("start ws listen=%s", wsListen)
+
+		wg.Add(1)
+		go func(l net.Listener) {
+			defer l.Close()
+			defer wg.Done()
+			err := defaultWSServer.Serve(l)
+			glog.Errorf("stop ws listen=%s, err=%s", wsListen, err.Error())
 		}(l)
 	}
 

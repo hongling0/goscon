@@ -30,6 +30,9 @@ func init() {
 	viper.SetDefault("manager", "127.0.0.1:6620") // manager: listen address, 为空表示不启用管理功能
 
 	viper.SetDefault("tcp", "0.0.0.0:1248") // listen tcp: yes
+	viper.SetDefault("ws", "0.0.0.0:8088") // listen tcp: yes
+	
+	viper.SetDefault("ws_option.xff", true) // listen tcp: yes
 
 	viper.SetDefault("scp.handshake_timeout", 30) // scp handshake_timeout: 30s, scp握手超时时间
 	viper.SetDefault("scp.reuse_time", 30)        // scp reuse_time: 30s, 客户端断开后，等待重用的时间
