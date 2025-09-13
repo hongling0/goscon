@@ -87,3 +87,8 @@ go build -mod=vendor ./examples/client
     - 当前配置：`http://localhost:6620/config`
     - 指标: `http://localhost:6620/metrics`
     - kcp snmp: `http://localhost:6620/kcp/snmp`
+
+export HTTP_PROXY="socks5://10.168.62.32:1080"
+export HTTPS_PROXY="socks5://10.168.62.32:1080"
+go mod vender
+go build -tags sproto -mod=vendor

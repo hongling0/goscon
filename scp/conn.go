@@ -18,6 +18,7 @@ type cipherConnReader struct {
 	rd     io.Reader
 	cipher *rc4.Cipher
 	count  int // bytes read
+	open    bool
 }
 
 type cipherConnWriter struct {
@@ -25,6 +26,7 @@ type cipherConnWriter struct {
 	wr     io.Writer
 	cipher *rc4.Cipher
 	count  int // bytes writed
+	open    bool
 }
 
 func genRC4Key(v1 leu64, v2 leu64, key []byte) {
@@ -49,7 +51,9 @@ func (c *cipherConnReader) Read(p []byte) (n int, err error) {
 	if err != nil {
 		return
 	}
-	c.cipher.XORKeyStream(p[:n], p[:n])
+	if c.open {
+		c.cipher.XORKeyStream(p[:n], p[:n])
+	}
 	c.count += n
 	return
 }
@@ -69,20 +73,27 @@ func (c *cipherConnWriter) Write(b []byte) (int, error) {
 	defer c.Unlock()
 
 	sz := len(b)
-	buf := defaultBufferPool.Get(sz)
-	defer defaultBufferPool.Put(buf)
+	if c.open {
+		buf := defaultBufferPool.Get(sz)
+		defer defaultBufferPool.Put(buf)
 
-	space := buf.Bytes()[:sz]
-	c.cipher.XORKeyStream(space, b)
-	c.count += sz
-	_, err := c.wr.Write(space)
-	return sz, err
+		space := buf.Bytes()[:sz]
+		c.cipher.XORKeyStream(space, b)
+		c.count += sz
+		_, err := c.wr.Write(space)
+		return sz, err
+	} else {
+		c.count += sz
+		_, err := c.wr.Write(b)
+		return sz, err
+	}
 }
 
 func deepCopyCipherConnReader(in *cipherConnReader) *cipherConnReader {
 	return &cipherConnReader{
 		cipher: &(*in.cipher),
 		count:  in.count,
+		open: in.open,
 	}
 }
 
@@ -90,10 +101,11 @@ func deepCopyCipherConnWriter(out *cipherConnWriter) *cipherConnWriter {
 	return &cipherConnWriter{
 		cipher: &(*out.cipher),
 		count:  out.count,
+		open: out.open,
 	}
 }
 
-func newCipherConnReader(secret leu64) *cipherConnReader {
+func newCipherConnReader(secret leu64, open bool) *cipherConnReader {
 	b := defaultBufferPool.Get(32)
 	defer defaultBufferPool.Put(b)
 	key := b.Bytes()[:32]
@@ -106,10 +118,11 @@ func newCipherConnReader(secret leu64) *cipherConnReader {
 	c, _ := rc4.NewCipher(key)
 	return &cipherConnReader{
 		cipher: c,
+		open: open,
 	}
 }
 
-func newCipherConnWriter(secret leu64) *cipherConnWriter {
+func newCipherConnWriter(secret leu64, open bool) *cipherConnWriter {
 	b := defaultBufferPool.Get(32)
 	defer defaultBufferPool.Put(b)
 	key := b.Bytes()[:32]
@@ -122,6 +135,7 @@ func newCipherConnWriter(secret leu64) *cipherConnWriter {
 	c, _ := rc4.NewCipher(key)
 	return &cipherConnWriter{
 		cipher: c,
+		open: open,
 	}
 }
 
@@ -151,13 +165,13 @@ type Conn struct {
 	resend int  // resend data length
 }
 
-func (c *Conn) initNewConn(id int, secret leu64) {
+func (c *Conn) initNewConn(id int, secret leu64, opencipher bool) {
 	c.id = id
 	c.secret = secret
 	c.reuseBuffer = defaultLoopBufferPool.Get()
 
-	c.in = newCipherConnReader(c.secret)
-	c.out = newCipherConnWriter(c.secret)
+	c.in = newCipherConnReader(c.secret, opencipher)
+	c.out = newCipherConnWriter(c.secret, opencipher)
 	c.in.SetReader(c.conn)
 	c.out.SetWriter(io.MultiWriter(c.reuseBuffer, c.conn))
 
@@ -292,7 +306,7 @@ func (c *Conn) ServerNewHandshake(nq *NewConnReq) error {
 	}
 
 	secret := dh64.Secret(priKey, nq.key.Uint64())
-	c.initNewConn(id, toLeu64(secret))
+	c.initNewConn(id, toLeu64(secret), nq.flag&SCPFlagDisableCipher > 0)
 
 	// set preferred target
 	c.config.TargetServer = nq.targetServer

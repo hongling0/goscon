@@ -275,7 +275,7 @@ func (ss *SCPServer) websocket_starter(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.Close()
 
-	conn := scp.NewWsConn(c, r.Header)
+	conn, err := scp.NewWsConn(c, r.Header, configItemBool("ws.xff"))
 	ss.handleConn(conn)
 }
 

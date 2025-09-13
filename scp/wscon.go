@@ -17,19 +17,29 @@ type WsConn struct {
 	remoteAddr net.Addr
 }
 
-func NewWsConn(conn *websocket.Conn, header http.Header) net.Conn {
-	remote := strings.Split(header.Get("X-Forwarded-For"), ",")[0]
-	tcpAddr, err := net.ResolveTCPAddr("tcp", remote)
-	var addr net.Addr
-	addr = tcpAddr
-	if err != nil {
-		addr = conn.NetConn().RemoteAddr()
+func NewWsConn(conn *websocket.Conn, header http.Header, usexff bool) (net.Conn, error) {
+	if usexff {
+		xff := header.Get("X-Forwarded-For")
+		if xff != "" {
+			addr := strings.TrimSpace(strings.Split(xff, ",")[0])
+			if ip := net.ParseIP(addr); ip != nil {
+				tcpAddr, err := net.ResolveTCPAddr("tcp", addr)
+				if err == nil {
+					return &WsConn{
+						conn:       conn,
+						readBuffer: *bytes.NewBufferString(""),
+						remoteAddr: tcpAddr,
+					}, nil
+				}
+			}
+		}
 	}
-	return &WsConn{
-		conn:       conn,
-		readBuffer: *bytes.NewBufferString(""),
-		remoteAddr: addr,
-	}
+    netConn := conn.NetConn()
+    return &WsConn{
+        conn:       conn,
+        readBuffer: *bytes.NewBufferString(""),
+        remoteAddr: netConn.RemoteAddr(),
+    }, nil
 }
 
 func (c *WsConn) Read(b []byte) (int, error) {

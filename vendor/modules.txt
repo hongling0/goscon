@@ -21,8 +21,6 @@ github.com/hashicorp/hcl/json/token
 github.com/klauspost/cpuid
 # github.com/klauspost/reedsolomon v1.9.3
 github.com/klauspost/reedsolomon
-# github.com/libp2p/go-reuseport v0.0.1
-github.com/libp2p/go-reuseport
 # github.com/magiconair/properties v1.8.0
 github.com/magiconair/properties
 # github.com/matttproud/golang_protobuf_extensions v1.0.1

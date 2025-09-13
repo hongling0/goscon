@@ -11,6 +11,7 @@ import (
 // 32 bit flag definitions for SCPConn.
 const (
 	SCPFlagForbidForwardIP = 0x1
+	SCPFlagDisableCipher = 0x3
 	// ...
 )
 
